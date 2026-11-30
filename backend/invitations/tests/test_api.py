@@ -12,16 +12,26 @@ PAYLOAD = {
 }
 
 
-@pytest.fixture
-def staff(db):
-    return User.objects.create_user(email="staff@example.com", password="pw-long-enough-1", is_staff=True)
-
-
-@pytest.fixture
-def client(staff):
+def make_client(user):
     c = APIClient()
-    c.force_authenticate(staff)
+    c.force_authenticate(user)
     return c
+
+
+@pytest.fixture
+def client(db):
+    """Superadmin : tous les droits."""
+    return make_client(User.objects.create_superuser(email="root@example.com", password="pw-long-enough-1"))
+
+
+@pytest.fixture
+def creator(db):
+    return make_client(User.objects.create_user(email="creator@example.com", password="pw-long-enough-1", role="creator"))
+
+
+@pytest.fixture
+def controller(db):
+    return make_client(User.objects.create_user(email="ctrl@example.com", password="pw-long-enough-1", role="controller"))
 
 
 def test_anonymous_cannot_use_api(db):
@@ -30,11 +40,9 @@ def test_anonymous_cannot_use_api(db):
     assert c.post("/api/checkin/", {"code": "x"}, format="json").status_code in (401, 403)
 
 
-def test_non_staff_forbidden(db):
+def test_user_without_role_forbidden(db):
     u = User.objects.create_user(email="u@example.com", password="pw-long-enough-1")
-    c = APIClient()
-    c.force_authenticate(u)
-    assert c.get("/api/invitations/").status_code == 403
+    assert make_client(u).get("/api/invitations/").status_code == 403
 
 
 def test_create_sends_email_with_qr(client):
@@ -80,9 +88,9 @@ def test_checkin_rejects_forged_codes(client):
     assert parse_code(good) is not None
 
 
-def test_login_requires_staff_and_csrf(db):
+def test_login_requires_role_and_csrf(db):
     User.objects.create_user(email="u@example.com", password="pw-long-enough-1")
-    User.objects.create_user(email="s@example.com", password="pw-long-enough-1", is_staff=True)
+    User.objects.create_user(email="s@example.com", password="pw-long-enough-1", role="controller")
     c = APIClient(enforce_csrf_checks=True)
     assert c.post("/api/auth/login/", {"email": "s@example.com", "password": "pw-long-enough-1"}, format="json").status_code == 403
     token = c.get("/api/csrf/").data["csrfToken"]
@@ -106,3 +114,31 @@ def test_email_uses_event_settings_from_db(client):
     m = mail.outbox[0]
     assert "Gala" in m.subject and "Dakar" in m.body
     assert "<b>X</b>" not in m.alternatives[0][0]
+
+
+def test_creator_can_manage_but_not_checkin(creator, client):
+    r = creator.post("/api/invitations/", PAYLOAD, format="json")
+    assert r.status_code == 201
+    inv_id = r.data["id"]
+    assert creator.get("/api/invitations/").status_code == 200
+    assert creator.post(f"/api/invitations/{inv_id}/resend/").status_code == 200
+    assert creator.post("/api/checkin/", {"code": make_code(inv_id)}, format="json").status_code == 403
+    assert creator.delete(f"/api/invitations/{inv_id}/").status_code == 204
+
+
+def test_controller_read_only_and_can_checkin(controller, client):
+    inv_id = client.post("/api/invitations/", PAYLOAD, format="json").data["id"]
+    assert controller.get("/api/invitations/").status_code == 200
+    assert controller.post("/api/invitations/", {**PAYLOAD, "email": "n@e.com"}, format="json").status_code == 403
+    assert controller.post(f"/api/invitations/{inv_id}/resend/").status_code == 403
+    assert controller.delete(f"/api/invitations/{inv_id}/").status_code == 403
+    r = controller.post("/api/checkin/", {"code": make_code(inv_id)}, format="json")
+    assert r.status_code == 200 and r.data["result"] == "valid"
+
+
+def test_me_exposes_permissions(creator, controller, client):
+    assert creator.get("/api/auth/me/").data["can_manage"] is True
+    assert controller.get("/api/auth/me/").data == {
+        "email": "ctrl@example.com", "role": "controller", "can_manage": False, "can_checkin": True,
+    }
+    assert client.get("/api/auth/me/").data["role"] == "superadmin"

@@ -11,9 +11,20 @@ from rest_framework.views import APIView
 
 from .emails import send_invitation_email
 from .models import Invitation
+from .permissions import CanCheckin, CanManageInvitations, CanViewInvitations
 from .serializers import CheckinSerializer, InvitationSerializer, LoginSerializer
 from .tokens import parse_code
 
+
+
+def user_payload(user):
+    """Infos + droits renvoyés au frontend (pour masquer ce qui n'est pas permis)."""
+    return {
+        "email": user.email,
+        "role": "superadmin" if user.is_superuser else user.role,
+        "can_manage": user.can_manage_invitations,
+        "can_checkin": user.can_checkin,
+    }
 
 
 class CsrfView(APIView):
@@ -37,10 +48,10 @@ class LoginView(APIView):
         s = LoginSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         user = authenticate(request, username=s.validated_data["email"].lower(), password=s.validated_data["password"])
-        if user is None or not user.is_staff or not user.is_active:
+        if user is None or not user.can_view_invitations:
             return Response({"detail": "Identifiants invalides."}, status=status.HTTP_400_BAD_REQUEST)
         login(request, user)
-        return Response({"email": user.email})
+        return Response(user_payload(user))
 
 
 class LogoutView(APIView):
@@ -54,12 +65,17 @@ class LogoutView(APIView):
 
 
 class MeView(APIView):
+    permission_classes = [CanViewInvitations]
+
     def get(self, request):
-        return Response({"email": request.user.email})
+        return Response(user_payload(request.user))
 
 
 class InvitationListCreateView(APIView):
     throttle_scope = "invite"
+
+    def get_permissions(self):
+        return [CanManageInvitations() if self.request.method == "POST" else CanViewInvitations()]
 
     def get(self, request):
         qs = Invitation.objects.select_related("checked_in_by")
@@ -82,12 +98,15 @@ class InvitationListCreateView(APIView):
 
 
 class InvitationDetailView(APIView):
+    permission_classes = [CanManageInvitations]
+
     def delete(self, request, pk):
         deleted, _ = Invitation.objects.filter(pk=pk).delete()
         return Response(status=status.HTTP_204_NO_CONTENT if deleted else status.HTTP_404_NOT_FOUND)
 
 
 class ResendView(APIView):
+    permission_classes = [CanManageInvitations]
     throttle_scope = "invite"
 
     def post(self, request, pk):
@@ -103,6 +122,7 @@ class ResendView(APIView):
 class CheckinView(APIView):
     """Valide un QR code ET marque l'entrée, de façon atomique (anti double scan)."""
 
+    permission_classes = [CanCheckin]
     throttle_scope = "checkin"
 
     def post(self, request):

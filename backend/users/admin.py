@@ -15,7 +15,7 @@ class UserAdminChangeForm(admin_forms.UserChangeForm):
 class UserAdminCreationForm(admin_forms.AdminUserCreationForm):
     class Meta(admin_forms.UserCreationForm.Meta):
         model = User
-        fields = ("email",)
+        fields = ("email", "role")
         field_classes = {"email": EmailField}
 
 
@@ -25,16 +25,16 @@ class UserAdmin(auth_admin.UserAdmin):
     add_form = UserAdminCreationForm
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Infos", {"fields": ("name",)}),
+        ("Infos", {"fields": ("name", "role")}),
         (
             "Droits",
             {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
         ),
         ("Dates", {"fields": ("last_login", "date_joined")}),
     )
-    list_display = ["email", "name", "is_staff", "is_superuser"]
+    list_display = ["email", "name", "role", "is_superuser"]
     search_fields = ["email", "name"]
     ordering = ["id"]
     add_fieldsets = (
-        (None, {"classes": ("wide",), "fields": ("email", "password1", "password2")}),
+        (None, {"classes": ("wide",), "fields": ("email", "role", "password1", "password2")}),
     )
