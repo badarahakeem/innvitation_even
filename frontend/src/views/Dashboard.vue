@@ -1,0 +1,104 @@
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import { api } from '../api'
+
+const empty = () => ({ first_name: '', last_name: '', phone: '', email: '', organization: '' })
+const form = reactive(empty())
+const list = ref([])
+const stats = ref({ total: 0, sent: 0, failed: 0, checked_in: 0 })
+const q = ref('')
+const error = ref('')
+const info = ref('')
+const busy = ref(false)
+
+async function load() {
+  const d = await api('/invitations/?q=' + encodeURIComponent(q.value))
+  list.value = d.results
+  stats.value = d.stats
+}
+
+async function submit() {
+  error.value = ''; info.value = ''; busy.value = true
+  try {
+    const inv = await api('/invitations/', { method: 'POST', body: { ...form } })
+    Object.assign(form, empty())
+    info.value = inv.email_status === 'sent'
+      ? `Invitation envoyée à ${inv.email}.`
+      : `Invité créé, mais l'e-mail a échoué : utilisez « Renvoyer ».`
+    await load()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+
+async function resend(inv) {
+  info.value = ''; error.value = ''
+  try {
+    const r = await api(`/invitations/${inv.id}/resend/`, { method: 'POST' })
+    info.value = r.email_status === 'sent' ? `E-mail renvoyé à ${r.email}.` : 'Échec de l\'envoi.'
+    await load()
+  } catch (e) { error.value = e.message }
+}
+
+async function remove(inv) {
+  if (!confirm(`Supprimer l'invitation de ${inv.first_name} ${inv.last_name} ? Son QR code deviendra invalide.`)) return
+  await api(`/invitations/${inv.id}/`, { method: 'DELETE' })
+  await load()
+}
+
+const fmt = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+const statusLabel = { sent: 'Envoyé', failed: 'Échec', pending: 'En attente' }
+
+onMounted(load)
+</script>
+
+<template>
+  <section class="stats">
+    <div><b>{{ stats.total }}</b><span>invités</span></div>
+    <div><b>{{ stats.sent }}</b><span>e-mails envoyés</span></div>
+    <div><b>{{ stats.failed }}</b><span>échecs</span></div>
+    <div><b>{{ stats.checked_in }}</b><span>entrés</span></div>
+  </section>
+
+  <form class="card" @submit.prevent="submit">
+    <h2>Nouvel invité</h2>
+    <div class="grid">
+      <label>Prénom<input v-model="form.first_name" maxlength="100" required /></label>
+      <label>Nom<input v-model="form.last_name" maxlength="100" required /></label>
+      <label>Téléphone<input v-model="form.phone" type="tel" maxlength="30" required placeholder="+33 6 12 34 56 78" /></label>
+      <label>E-mail<input v-model="form.email" type="email" maxlength="254" required /></label>
+      <label class="full">Organisation <small>(optionnel)</small><input v-model="form.organization" maxlength="150" /></label>
+    </div>
+    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="info" class="ok">{{ info }}</p>
+    <button class="primary" :disabled="busy">{{ busy ? 'Envoi…' : 'Inviter et envoyer le QR code' }}</button>
+  </form>
+
+  <section class="card">
+    <div class="row">
+      <h2>Invités</h2>
+      <input v-model="q" class="search" type="search" placeholder="Rechercher…" @input="load" />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Nom</th><th>Contact</th><th>Organisation</th><th>E-mail</th><th>Entrée</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="i in list" :key="i.id">
+            <td>{{ i.first_name }} {{ i.last_name }}</td>
+            <td>{{ i.email }}<br /><small>{{ i.phone }}</small></td>
+            <td>{{ i.organization || '—' }}</td>
+            <td><span :class="['badge', i.email_status]">{{ statusLabel[i.email_status] }}</span></td>
+            <td><span v-if="i.checked_in_at" class="badge sent">{{ fmt(i.checked_in_at) }}</span><span v-else>—</span></td>
+            <td class="actions">
+              <button class="link" @click="resend(i)">Renvoyer</button>
+              <button class="link danger" @click="remove(i)">Suppr.</button>
+            </td>
+          </tr>
+          <tr v-if="!list.length"><td colspan="6" class="empty">Aucun invité.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</template>

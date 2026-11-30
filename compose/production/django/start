@@ -1,0 +1,14 @@
+#!/bin/bash
+set -o errexit
+set -o pipefail
+set -o nounset
+
+python manage.py migrate --noinput
+python manage.py bootstrap_admin
+python manage.py collectstatic --noinput
+
+exec gunicorn config.wsgi \
+  --bind "0.0.0.0:${PORT:-8000}" \
+  --workers "${WEB_CONCURRENCY:-2}" \
+  --timeout 60 \
+  --access-logfile -

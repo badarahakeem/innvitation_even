@@ -1,0 +1,25 @@
+# Déploiement gratuit sur Render (Blueprint). Base Postgres : Neon (gratuit, pérenne).
+services:
+  - type: web
+    name: invitation-event
+    runtime: docker
+    plan: free
+    dockerfilePath: ./compose/production/django/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - { key: DJANGO_SECRET_KEY, generateValue: true }
+      - { key: DJANGO_ADMIN_URL, generateValue: true }   # => /<valeur>/ ; voir dashboard Render
+      - { key: DJANGO_ALLOWED_HOSTS, value: invitation-event.onrender.com }
+      - { key: DJANGO_CSRF_TRUSTED_ORIGINS, value: "https://invitation-event.onrender.com" }
+      - { key: DATABASE_URL, sync: false }               # chaîne Neon (sslmode=require)
+      - { key: DJANGO_SUPERUSER_EMAIL, sync: false }
+      - { key: DJANGO_SUPERUSER_PASSWORD, sync: false }
+      - { key: EMAIL_HOST, value: smtp-relay.brevo.com }
+      - { key: EMAIL_PORT, value: "587" }
+      - { key: EMAIL_HOST_USER, sync: false }
+      - { key: EMAIL_HOST_PASSWORD, sync: false }
+      - { key: DJANGO_DEFAULT_FROM_EMAIL, sync: false }
+      - { key: EVENT_NAME, sync: false }
+      - { key: EVENT_DATE, sync: false }
+      - { key: EVENT_LOCATION, sync: false }

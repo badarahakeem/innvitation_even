@@ -1,0 +1,27 @@
+# Test local "comme en prod" : docker compose up --build
+# Copiez .env.example vers .env et adaptez les valeurs.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: compose/production/django/Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://invit:invit@db:5432/invit
+      DJANGO_SECURE_SSL_REDIRECT: "False"   # pas de TLS en local
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: invit, POSTGRES_PASSWORD: invit, POSTGRES_DB: invit }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invit"]
+      interval: 5s
+      retries: 10
+  mailpit:   # boîte mail de test : http://localhost:8025
+    image: axllent/mailpit
+    ports: ["8025:8025"]
+volumes:
+  pgdata:

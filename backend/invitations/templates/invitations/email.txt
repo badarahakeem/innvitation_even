@@ -1,0 +1,10 @@
+Bonjour {{ inv.first_name }} {{ inv.last_name }},
+
+Vous êtes invité(e) à : {{ event_name }}
+Date : {{ event_date }}
+Lieu : {{ event_location }}
+
+Présentez le QR code joint à ce message (image « invitation-qr.png ») à l'entrée.
+Il est personnel et valable une seule fois : ne le partagez pas.
+
+À bientôt !
