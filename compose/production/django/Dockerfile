@@ -29,7 +29,7 @@ COPY --chown=django:django compose/production/django/start /start
 RUN chmod +x /start && mkdir -p /app/staticfiles && chown django:django /app/staticfiles
 USER django
 # collectstatic à la construction (clé factice, non conservée)
-RUN DJANGO_SECRET_KEY=build DJANGO_ALLOWED_HOSTS=build python manage.py collectstatic --noinput
+RUN DJANGO_SECRET_KEY=build DJANGO_ALLOWED_HOSTS=build DATABASE_URL=sqlite:////tmp/build.db python manage.py collectstatic --noinput
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen('http://127.0.0.1:%s/healthz'%os.environ.get('PORT','8000'))" || exit 1
 CMD ["/start"]
