@@ -159,7 +159,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
   <section class="card">
     <div class="row">
-      <h2>Invités</h2>
+      <h2 class="list-title">Invités <span class="count">{{ stats.total }}</span></h2>
       <div class="row-actions">
         <input v-model="q" class="search" type="search" placeholder="Rechercher…" @input="load" />
         <button v-if="canManage" class="primary small" @click="openInvite">+ Inviter quelqu'un</button>
@@ -167,7 +167,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Nom</th><th>Contact</th><th>Organisation</th><th>E-mail</th><th>Entrée</th><th v-if="canManage"></th></tr></thead>
+        <thead><tr><th>Nom</th><th>Contact</th><th>Organisation</th><th>Envoi</th><th>Entrée</th><th v-if="canManage"></th></tr></thead>
         <tbody>
           <tr v-for="i in list" :key="i.id">
             <td>{{ i.first_name }} {{ i.last_name }}</td>
