@@ -8,7 +8,14 @@ const list = ref([])
 const stats = ref({ total: 0, sent: 0, failed: 0, checked_in: 0 })
 const q = ref('')
 const error = ref('')
-const info = ref('')
+const toast = ref(null)
+const firstInput = ref(null)
+let toastTimer
+function notify(text, kind = 'ok') {
+  toast.value = { text, kind }
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (toast.value = null), 4000)
+}
 const busy = ref(false)
 
 async function load() {
@@ -18,14 +25,15 @@ async function load() {
 }
 
 async function submit() {
-  error.value = ''; info.value = ''; busy.value = true
+  error.value = ''; busy.value = true
   try {
     const inv = await api('/invitations/', { method: 'POST', body: { ...form } })
     Object.assign(form, empty())
-    info.value = inv.email_status === 'sent'
-      ? `Invitation envoyée à ${inv.email}.`
-      : `Invité créé, mais l'e-mail a échoué : utilisez « Renvoyer ».`
+    inv.email_status === 'sent'
+      ? notify(`✓ Invitation envoyée à ${inv.email}`)
+      : notify(`Invité créé, mais l'e-mail a échoué : utilisez « Renvoyer ».`, 'bad')
     await load()
+    firstInput.value?.focus()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -34,12 +42,12 @@ async function submit() {
 }
 
 async function resend(inv) {
-  info.value = ''; error.value = ''
+  error.value = ''
   try {
     const r = await api(`/invitations/${inv.id}/resend/`, { method: 'POST' })
-    info.value = r.email_status === 'sent' ? `E-mail renvoyé à ${r.email}.` : 'Échec de l\'envoi.'
+    r.email_status === 'sent' ? notify(`✓ E-mail renvoyé à ${r.email}`) : notify("Échec de l'envoi.", 'bad')
     await load()
-  } catch (e) { error.value = e.message }
+  } catch (e) { notify(e.message, 'bad') }
 }
 
 async function remove(inv) {
@@ -56,23 +64,22 @@ onMounted(load)
 
 <template>
   <section class="stats">
-    <div><b>{{ stats.total }}</b><span>invités</span></div>
-    <div><b>{{ stats.sent }}</b><span>e-mails envoyés</span></div>
-    <div><b>{{ stats.failed }}</b><span>échecs</span></div>
-    <div><b>{{ stats.checked_in }}</b><span>entrés</span></div>
+    <div class="stat main"><b>{{ stats.total }}</b><span>invités</span></div>
+    <div class="stat"><b>{{ stats.sent }}</b><span>e-mails envoyés</span></div>
+    <div class="stat bad"><b>{{ stats.failed }}</b><span>échecs d'envoi</span></div>
+    <div class="stat ok"><b>{{ stats.checked_in }}</b><span>déjà entrés</span></div>
   </section>
 
   <form class="card" @submit.prevent="submit">
     <h2>Nouvel invité</h2>
     <div class="grid">
-      <label>Prénom<input v-model="form.first_name" maxlength="100" required /></label>
+      <label>Prénom<input ref="firstInput" v-model="form.first_name" maxlength="100" required autocomplete="off" /></label>
       <label>Nom<input v-model="form.last_name" maxlength="100" required /></label>
       <label>Téléphone<input v-model="form.phone" type="tel" maxlength="30" required placeholder="+33 6 12 34 56 78" /></label>
       <label>E-mail<input v-model="form.email" type="email" maxlength="254" required /></label>
       <label class="full">Organisation <small>(optionnel)</small><input v-model="form.organization" maxlength="150" /></label>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
-    <p v-if="info" class="ok">{{ info }}</p>
     <button class="primary" :disabled="busy">{{ busy ? 'Envoi…' : 'Inviter et envoyer le QR code' }}</button>
   </form>
 
@@ -96,9 +103,10 @@ onMounted(load)
               <button class="link danger" @click="remove(i)">Suppr.</button>
             </td>
           </tr>
-          <tr v-if="!list.length"><td colspan="6" class="empty">Aucun invité.</td></tr>
+          <tr v-if="!list.length"><td colspan="6" class="empty">Aucun invité pour le moment : ajoutez-en un ci-dessus.</td></tr>
         </tbody>
       </table>
     </div>
   </section>
+  <div v-if="toast" :class="['toast', toast.kind]" role="status">{{ toast.text }}</div>
 </template>

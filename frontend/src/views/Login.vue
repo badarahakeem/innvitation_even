@@ -30,10 +30,11 @@ async function submit() {
 
 <template>
   <form class="card narrow" @submit.prevent="submit">
-    <h1>Connexion</h1>
-    <label>E-mail<input v-model="email" type="email" autocomplete="username" required /></label>
+    <h1>🎟️ Invitations</h1>
+    <p class="subtitle">Connectez-vous pour gérer les invités.</p>
+    <label>E-mail<input v-model="email" type="email" autocomplete="username" required autofocus /></label>
     <label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required /></label>
     <p v-if="error" class="error">{{ error }}</p>
-    <button class="primary" :disabled="busy">Se connecter</button>
+    <button class="primary" :disabled="busy">{{ busy ? 'Connexion…' : 'Se connecter' }}</button>
   </form>
 </template>

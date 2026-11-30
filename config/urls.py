@@ -7,7 +7,7 @@ from django.views.decorators.cache import never_cache
 
 @never_cache
 def spa(request, *args, **kwargs):
-    """Sert l'index.html du build Vue (routes /, /login, /scan)."""
+    """Sert l'index.html du build Vue (routes /, /login)."""
     index = settings.FRONTEND_DIST / "index.html"
     if not index.exists():
         raise Http404("Frontend non buildé (npm run build).")
@@ -24,5 +24,4 @@ urlpatterns = [
     path("api/", include("backend.invitations.urls")),
     path("", spa),
     path("login", spa),
-    path("scan", spa),
 ]

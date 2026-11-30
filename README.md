@@ -1,6 +1,6 @@
 # Invitation Event
 
-Saisie d'un invité (prénom, nom, téléphone, e-mail, organisation optionnelle) → e-mail avec **QR code unique et signé** → scan à l'entrée depuis un téléphone (page `/scan`, installable en PWA) qui valide **une seule fois**.
+Saisie d'un invité (prénom, nom, téléphone, e-mail, organisation optionnelle) → e-mail avec **QR code unique et signé** → validation à l'entrée via l'API `POST /api/checkin/` (futur app mobile), qui valide **une seule fois**.
 
 Stack : Django 6 (structure cookiecutter-django) + DRF · Vue 3 (Vite) · Postgres · Docker.
 
@@ -28,6 +28,7 @@ Tests : `uv run pytest`.
 2. **E-mails** : compte gratuit [Brevo](https://brevo.com) (300 mails/jour) → SMTP (login + clé SMTP), valider l'adresse expéditeur.
 3. **App** : pousser le dépôt sur GitHub → Render → *New → Blueprint* (lit `render.yaml`) → renseigner les variables `sync: false`.
    Adapter `DJANGO_ALLOWED_HOSTS` / `DJANGO_CSRF_TRUSTED_ORIGINS` à l'URL réelle `*.onrender.com`.
-4. Se connecter sur `https://<app>.onrender.com`, inviter, puis ouvrir `/scan` sur les téléphones des contrôleurs (« Ajouter à l'écran d'accueil »).
+4. Dans l'admin (`/<DJANGO_ADMIN_URL>`) > **Événement**, renseigner nom, date et lieu : ils sont repris dans chaque e-mail (modifiable à tout moment, sans redéployer).
+5. Se connecter sur `https://<app>.onrender.com`, inviter, 
 
 Limites du gratuit : Render endort l'app après 15 min d'inactivité (réveil ≈ 30-60 s) → ouvrez-la 5 min avant l'événement. Brevo plafonne à 300 mails/jour : étalez sur 2 jours si besoin.

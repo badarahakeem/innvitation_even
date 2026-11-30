@@ -16,11 +16,9 @@ async function logout() {
 
 <template>
   <header v-if="route.path !== '/login'" class="topbar">
-    <strong>Invitations</strong>
+    <span class="brand">🎟️ Invitations</span>
     <nav>
-      <RouterLink to="/">Invités</RouterLink>
-      <RouterLink to="/scan">Scanner</RouterLink>
-      <button class="link" @click="logout">Déconnexion</button>
+            <button class="link" @click="logout">Déconnexion</button>
     </nav>
   </header>
   <main><RouterView /></main>

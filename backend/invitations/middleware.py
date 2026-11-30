@@ -1,5 +1,5 @@
 class PermissionsPolicyMiddleware:
-    """Autorise la caméra uniquement pour notre propre origine (page /scan)."""
+    """Désactive les fonctions sensibles du navigateur (caméra, micro, etc.)."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -8,6 +8,6 @@ class PermissionsPolicyMiddleware:
         response = self.get_response(request)
         response.headers.setdefault(
             "Permissions-Policy",
-            "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
         )
         return response

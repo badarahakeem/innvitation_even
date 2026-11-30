@@ -96,4 +96,13 @@ def test_login_requires_staff_and_csrf(db):
 def test_security_headers(db):
     r = APIClient().get("/healthz")
     assert "default-src 'self'" in r["Content-Security-Policy"]
-    assert "camera=(self)" in r["Permissions-Policy"]
+    assert "camera=()" in r["Permissions-Policy"]
+
+
+def test_email_uses_event_settings_from_db(client):
+    from backend.invitations.models import EventSettings
+    EventSettings.objects.create(name="Gala <b>X</b>", date="12 mai", location="Dakar")
+    client.post("/api/invitations/", PAYLOAD, format="json")
+    m = mail.outbox[0]
+    assert "Gala" in m.subject and "Dakar" in m.body
+    assert "<b>X</b>" not in m.alternatives[0][0]

@@ -51,3 +51,34 @@ class Invitation(models.Model):
     @property
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
+
+
+class EventSettings(models.Model):
+    """Infos de l'événement (une seule ligne), modifiables dans l'admin Django."""
+
+    name = models.CharField("nom de l'événement", max_length=150)
+    date = models.CharField("date et heure", max_length=150, help_text="Texte libre, ex. : Samedi 20 décembre 2026, 19h00")
+    location = models.CharField("lieu", max_length=250)
+
+    class Meta:
+        verbose_name = "événement"
+        verbose_name_plural = "événement"
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.pk = 1  # singleton
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(
+            pk=1,
+            defaults={
+                "name": settings.EVENT_NAME,
+                "date": settings.EVENT_DATE,
+                "location": settings.EVENT_LOCATION,
+            },
+        )
+        return obj

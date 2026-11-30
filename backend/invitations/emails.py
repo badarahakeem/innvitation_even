@@ -3,12 +3,11 @@ import logging
 from email.message import MIMEPart
 
 import qrcode
-from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from .models import Invitation
+from .models import EventSettings, Invitation
 from .tokens import make_code
 
 logger = logging.getLogger(__name__)
@@ -24,17 +23,18 @@ def qr_png(code: str) -> bytes:
 def send_invitation_email(inv: Invitation) -> bool:
     """Envoie l'e-mail avec le QR en image intégrée. Met à jour le statut."""
     code = make_code(inv.id)
+    event = EventSettings.load()
     ctx = {
         "inv": inv,
-        "event_name": settings.EVENT_NAME,
-        "event_date": settings.EVENT_DATE,
-        "event_location": settings.EVENT_LOCATION,
+        "event_name": event.name,
+        "event_date": event.date,
+        "event_location": event.location,
     }
     text = render_to_string("invitations/email.txt", ctx)
     html = render_to_string("invitations/email.html", ctx)  # autoescape actif
 
     msg = EmailMultiAlternatives(
-        subject=f"Votre invitation – {settings.EVENT_NAME}",
+        subject=f"Votre invitation – {event.name}",
         body=text,
         to=[inv.email],
     )
