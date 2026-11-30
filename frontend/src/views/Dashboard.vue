@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { api } from '../api'
 import { getUser } from '../auth'
 
@@ -10,6 +10,7 @@ const form = reactive(empty())
 const events = ref([])
 const eventId = ref(null)
 const showEventForm = ref(false)
+const showInviteForm = ref(false)
 const eventForm = reactive({ name: '', date: '', location: '' })
 const eventBusy = ref(false)
 const eventError = ref('')
@@ -19,7 +20,6 @@ const stats = ref({ total: 0, sent: 0, failed: 0, checked_in: 0 })
 const q = ref('')
 const error = ref('')
 const toast = ref(null)
-const firstInput = ref(null)
 let toastTimer
 function notify(text, kind = 'ok') {
   toast.value = { text, kind }
@@ -32,7 +32,6 @@ async function loadEvents(selectId) {
   events.value = await api('/events/')
   eventId.value = selectId ?? eventId.value ?? events.value[0]?.id ?? null
   if (!events.value.some((e) => e.id === eventId.value)) eventId.value = events.value[0]?.id ?? null
-  showEventForm.value = canManage && events.value.length === 0
   await load()
 }
 
@@ -58,6 +57,11 @@ async function createEvent() {
   }
 }
 
+function openInvite() {
+  error.value = ''
+  showInviteForm.value = true
+}
+
 async function submit() {
   error.value = ''; busy.value = true
   try {
@@ -66,8 +70,8 @@ async function submit() {
     inv.email_status === 'sent'
       ? notify(`✓ Invitation envoyée à ${inv.email}`)
       : notify(`Invité créé, mais l'e-mail a échoué : utilisez « Renvoyer ».`, 'bad')
+    showInviteForm.value = false
     await loadEvents(eventId.value)
-    firstInput.value?.focus()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -93,33 +97,38 @@ async function remove(inv) {
 const fmt = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 const statusLabel = { sent: 'Envoyé', failed: 'Échec', pending: 'En attente' }
 
-onMounted(() => loadEvents())
+const onKey = (e) => { if (e.key === 'Escape') { showEventForm.value = false; showInviteForm.value = false } }
+onMounted(() => { loadEvents(); window.addEventListener('keydown', onKey) })
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <section class="card event-bar">
-    <div v-if="events.length" class="event-pick">
-      <label>Événement
+    <div class="event-pick">
+      <label v-if="events.length">Événement
         <select v-model="eventId" @change="load">
           <option v-for="e in events" :key="e.id" :value="e.id">{{ e.name }}</option>
         </select>
       </label>
-      <button v-if="canManage" class="primary small" @click="showEventForm = !showEventForm">
-        {{ showEventForm ? 'Annuler' : '+ Créer un événement' }}
-      </button>
+      <p v-else class="subtitle grow">{{ canManage ? 'Aucun événement : créez le premier pour commencer.' : 'Aucun événement pour le moment.' }}</p>
+      <button v-if="canManage" class="primary small" @click="showEventForm = true">+ Créer un événement</button>
     </div>
     <p v-if="current()" class="event-meta">📅 {{ current().date }} · 📍 {{ current().location }}</p>
-    <p v-if="!events.length && !canManage" class="subtitle">Aucun événement pour le moment.</p>
+  </section>
 
-    <form v-if="showEventForm" class="event-form" @submit.prevent="createEvent">
-      <h2>Nouvel événement</h2>
-      <label>Nom<input v-model="eventForm.name" maxlength="150" required placeholder="Soirée de gala" /></label>
+  <div v-if="showEventForm" class="modal-backdrop" @click.self="showEventForm = false">
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="ev-title" @submit.prevent="createEvent">
+      <h2 id="ev-title">Nouvel événement</h2>
+      <label>Nom<input v-model="eventForm.name" maxlength="150" required autofocus placeholder="Soirée de gala" /></label>
       <label>Date et heure<input v-model="eventForm.date" maxlength="150" required placeholder="Samedi 20 décembre 2026, 19h00" /></label>
       <label>Lieu<input v-model="eventForm.location" maxlength="250" required placeholder="Salle des fêtes, 1 rue Exemple" /></label>
       <p v-if="eventError" class="error">{{ eventError }}</p>
-      <button class="primary" :disabled="eventBusy">{{ eventBusy ? 'Création…' : 'Créer l\'événement' }}</button>
+      <div class="modal-actions">
+        <button type="button" class="secondary" @click="showEventForm = false">Annuler</button>
+        <button class="primary" :disabled="eventBusy">{{ eventBusy ? 'Création…' : 'Créer l\'événement' }}</button>
+      </div>
     </form>
-  </section>
+  </div>
 
   <template v-if="eventId">
   <section class="stats">
@@ -129,23 +138,32 @@ onMounted(() => loadEvents())
     <div class="stat ok"><b>{{ stats.checked_in }}</b><span>déjà entrés</span></div>
   </section>
 
-  <form v-if="canManage" class="card" @submit.prevent="submit">
-    <h2>Nouvel invité</h2>
-    <div class="grid">
-      <label>Prénom<input ref="firstInput" v-model="form.first_name" maxlength="100" required autocomplete="off" /></label>
-      <label>Nom<input v-model="form.last_name" maxlength="100" required /></label>
-      <label>Téléphone<input v-model="form.phone" type="tel" maxlength="30" required placeholder="+33 6 12 34 56 78" /></label>
-      <label>E-mail<input v-model="form.email" type="email" maxlength="254" required /></label>
-      <label class="full">Organisation <small>(optionnel)</small><input v-model="form.organization" maxlength="150" /></label>
-    </div>
-    <p v-if="error" class="error">{{ error }}</p>
-    <button class="primary" :disabled="busy">{{ busy ? 'Envoi…' : 'Inviter et envoyer le QR code' }}</button>
-  </form>
+  <div v-if="showInviteForm" class="modal-backdrop" @click.self="showInviteForm = false">
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="inv-title" @submit.prevent="submit">
+      <h2 id="inv-title">Nouvel invité</h2>
+      <p v-if="current()" class="subtitle">Pour : {{ current().name }}</p>
+      <div class="grid">
+        <label>Prénom<input v-model="form.first_name" maxlength="100" required autofocus autocomplete="off" /></label>
+        <label>Nom<input v-model="form.last_name" maxlength="100" required /></label>
+        <label>Téléphone<input v-model="form.phone" type="tel" maxlength="30" required placeholder="+33 6 12 34 56 78" /></label>
+        <label>E-mail<input v-model="form.email" type="email" maxlength="254" required /></label>
+        <label class="full">Organisation <small>(optionnel)</small><input v-model="form.organization" maxlength="150" /></label>
+      </div>
+      <p v-if="error" class="error">{{ error }}</p>
+      <div class="modal-actions">
+        <button type="button" class="secondary" @click="showInviteForm = false">Annuler</button>
+        <button class="primary" :disabled="busy">{{ busy ? 'Envoi…' : 'Inviter et envoyer le QR code' }}</button>
+      </div>
+    </form>
+  </div>
 
   <section class="card">
     <div class="row">
       <h2>Invités</h2>
-      <input v-model="q" class="search" type="search" placeholder="Rechercher…" @input="load" />
+      <div class="row-actions">
+        <input v-model="q" class="search" type="search" placeholder="Rechercher…" @input="load" />
+        <button v-if="canManage" class="primary small" @click="openInvite">+ Inviter quelqu'un</button>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
