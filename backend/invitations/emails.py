@@ -7,7 +7,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils import timezone
 
-from .models import EventSettings, Invitation
+from .models import Invitation
 from .tokens import make_code
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ def qr_png(code: str) -> bytes:
 def send_invitation_email(inv: Invitation) -> bool:
     """Envoie l'e-mail avec le QR en image intégrée. Met à jour le statut."""
     code = make_code(inv.id)
-    event = EventSettings.load()
+    event = inv.event
     ctx = {
         "inv": inv,
         "event_name": event.name,

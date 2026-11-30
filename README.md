@@ -28,7 +28,7 @@ Tests : `uv run pytest`.
 2. **E-mails** : compte gratuit [Brevo](https://brevo.com) (300 mails/jour) → SMTP (login + clé SMTP), valider l'adresse expéditeur.
 3. **App** : pousser le dépôt sur GitHub → Render → *New → Blueprint* (lit `render.yaml`) → renseigner les variables `sync: false`.
    Adapter `DJANGO_ALLOWED_HOSTS` / `DJANGO_CSRF_TRUSTED_ORIGINS` à l'URL réelle `*.onrender.com`.
-4. Dans l'admin (`/<DJANGO_ADMIN_URL>`) > **Événement**, renseigner nom, date et lieu : ils sont repris dans chaque e-mail (modifiable à tout moment, sans redéployer).
+4. Se connecter, cliquer sur **+ Créer un événement** (nom, date, lieu : repris dans chaque e-mail), puis inviter. Les comptes *Créateur* / *Contrôleur* se créent dans l'admin Django (`/<DJANGO_ADMIN_URL>` → Utilisateurs).
 5. Se connecter sur `https://<app>.onrender.com`, inviter, 
 
 Limites du gratuit : Render endort l'app après 15 min d'inactivité (réveil ≈ 30-60 s) → ouvrez-la 5 min avant l'événement. Brevo plafonne à 300 mails/jour : étalez sur 2 jours si besoin.

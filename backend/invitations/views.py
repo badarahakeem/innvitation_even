@@ -1,5 +1,5 @@
 from django.contrib.auth import authenticate, login, logout
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -10,9 +10,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .emails import send_invitation_email
-from .models import Invitation
+from .models import Event, Invitation
 from .permissions import CanCheckin, CanManageInvitations, CanViewInvitations
-from .serializers import CheckinSerializer, InvitationSerializer, LoginSerializer
+from .serializers import CheckinSerializer, EventSerializer, InvitationSerializer, LoginSerializer
 from .tokens import parse_code
 
 
@@ -71,6 +71,21 @@ class MeView(APIView):
         return Response(user_payload(request.user))
 
 
+class EventListCreateView(APIView):
+    def get_permissions(self):
+        return [CanManageInvitations() if self.request.method == "POST" else CanViewInvitations()]
+
+    def get(self, request):
+        qs = Event.objects.annotate(invitation_count=Count("invitations"))
+        return Response(EventSerializer(qs, many=True).data)
+
+    def post(self, request):
+        s = EventSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        event = s.save(created_by=request.user)
+        return Response(EventSerializer(event).data, status=status.HTTP_201_CREATED)
+
+
 class InvitationListCreateView(APIView):
     throttle_scope = "invite"
 
@@ -79,13 +94,17 @@ class InvitationListCreateView(APIView):
 
     def get(self, request):
         qs = Invitation.objects.select_related("checked_in_by")
+        event_id = request.query_params.get("event", "")
+        if not event_id.isdigit():
+            return Response({"detail": "Paramètre « event » requis."}, status=status.HTTP_400_BAD_REQUEST)
+        qs = qs.filter(event_id=int(event_id))
         q = request.query_params.get("q", "").strip()[:100]
         if q:
             qs = qs.filter(
                 Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(email__icontains=q)
                 | Q(organization__icontains=q) | Q(phone__icontains=q)
             )
-        stats = Invitation.objects.aggregate_stats()
+        stats = Invitation.objects.filter(event_id=int(event_id)).aggregate_stats()
         return Response({"stats": stats, "results": InvitationSerializer(qs[:500], many=True).data})
 
     def post(self, request):
@@ -137,13 +156,14 @@ class CheckinView(APIView):
             checked_in_at=timezone.now(), checked_in_by=request.user
         )
         try:
-            inv = Invitation.objects.select_related("checked_in_by").get(pk=inv_id)
+            inv = Invitation.objects.select_related("checked_in_by", "event").get(pk=inv_id)
         except Invitation.DoesNotExist:
             return Response({"result": "invalid", "detail": "Invitation introuvable (supprimée ?)."})
         guest = {
             "name": inv.full_name,
             "organization": inv.organization,
             "email": inv.email,
+            "event": inv.event.name,
         }
         if won:
             return Response({"result": "valid", "guest": guest})

@@ -2,14 +2,19 @@ import pytest
 from django.core import mail
 from rest_framework.test import APIClient
 
-from backend.invitations.models import Invitation
+from backend.invitations.models import Event, Invitation
 from backend.invitations.tokens import make_code, parse_code
 from backend.users.models import User
 
 PAYLOAD = {
-    "first_name": "Awa", "last_name": "Diop", "phone": "+221 77 123 45 67",
+    "event": 1, "first_name": "Awa", "last_name": "Diop", "phone": "+221 77 123 45 67",
     "email": "Awa@Example.com", "organization": "",
 }
+
+
+@pytest.fixture(autouse=True)
+def event(db):
+    return Event.objects.create(pk=1, name="Gala", date="12 mai 2026, 19h", location="Dakar")
 
 
 def make_client(user):
@@ -107,20 +112,39 @@ def test_security_headers(db):
     assert "camera=()" in r["Permissions-Policy"]
 
 
-def test_email_uses_event_settings_from_db(client):
-    from backend.invitations.models import EventSettings
-    EventSettings.objects.create(name="Gala <b>X</b>", date="12 mai", location="Dakar")
-    client.post("/api/invitations/", PAYLOAD, format="json")
+def test_email_uses_event_details(client):
+    ev = Event.objects.create(name="Gala <b>X</b>", date="12 mai", location="Dakar")
+    client.post("/api/invitations/", {**PAYLOAD, "event": ev.pk}, format="json")
     m = mail.outbox[0]
     assert "Gala" in m.subject and "Dakar" in m.body
     assert "<b>X</b>" not in m.alternatives[0][0]
+
+
+def test_same_email_allowed_on_different_events(client):
+    other = Event.objects.create(name="Autre", date="x", location="y")
+    assert client.post("/api/invitations/", PAYLOAD, format="json").status_code == 201
+    assert client.post("/api/invitations/", {**PAYLOAD, "event": other.pk}, format="json").status_code == 201
+    assert client.post("/api/invitations/", PAYLOAD, format="json").status_code == 400
+
+
+def test_event_creation_permissions(creator, controller, client):
+    body = {"name": "Mariage", "date": "1er juin", "location": "Thiès"}
+    assert controller.post("/api/events/", body, format="json").status_code == 403
+    assert creator.post("/api/events/", body, format="json").status_code == 201
+    assert client.post("/api/events/", body, format="json").status_code == 201
+    assert controller.get("/api/events/").status_code == 200
+    assert creator.post("/api/events/", {"name": "", "date": "x", "location": "y"}, format="json").status_code == 400
+
+
+def test_list_requires_event_param(client):
+    assert client.get("/api/invitations/").status_code == 400
 
 
 def test_creator_can_manage_but_not_checkin(creator, client):
     r = creator.post("/api/invitations/", PAYLOAD, format="json")
     assert r.status_code == 201
     inv_id = r.data["id"]
-    assert creator.get("/api/invitations/").status_code == 200
+    assert creator.get("/api/invitations/?event=1").status_code == 200
     assert creator.post(f"/api/invitations/{inv_id}/resend/").status_code == 200
     assert creator.post("/api/checkin/", {"code": make_code(inv_id)}, format="json").status_code == 403
     assert creator.delete(f"/api/invitations/{inv_id}/").status_code == 204
@@ -128,7 +152,7 @@ def test_creator_can_manage_but_not_checkin(creator, client):
 
 def test_controller_read_only_and_can_checkin(controller, client):
     inv_id = client.post("/api/invitations/", PAYLOAD, format="json").data["id"]
-    assert controller.get("/api/invitations/").status_code == 200
+    assert controller.get("/api/invitations/?event=1").status_code == 200
     assert controller.post("/api/invitations/", {**PAYLOAD, "email": "n@e.com"}, format="json").status_code == 403
     assert controller.post(f"/api/invitations/{inv_id}/resend/").status_code == 403
     assert controller.delete(f"/api/invitations/{inv_id}/").status_code == 403

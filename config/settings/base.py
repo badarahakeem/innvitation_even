@@ -44,7 +44,7 @@ PASSWORD_HASHERS = [
 ]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -141,11 +141,6 @@ EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_TIMEOUT = 15
 DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default="Invitations <noreply@example.com>")
-
-# ÉVÉNEMENT (texte de l'e-mail) ----------------------------------------------
-EVENT_NAME = env("EVENT_NAME", default="Notre événement")
-EVENT_DATE = env("EVENT_DATE", default="À définir")
-EVENT_LOCATION = env("EVENT_LOCATION", default="À définir")
 
 LOGGING = {
     "version": 1,

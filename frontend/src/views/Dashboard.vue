@@ -7,6 +7,13 @@ const canManage = !!getUser()?.can_manage
 
 const empty = () => ({ first_name: '', last_name: '', phone: '', email: '', organization: '' })
 const form = reactive(empty())
+const events = ref([])
+const eventId = ref(null)
+const showEventForm = ref(false)
+const eventForm = reactive({ name: '', date: '', location: '' })
+const eventBusy = ref(false)
+const eventError = ref('')
+const current = () => events.value.find((e) => e.id === eventId.value)
 const list = ref([])
 const stats = ref({ total: 0, sent: 0, failed: 0, checked_in: 0 })
 const q = ref('')
@@ -21,21 +28,45 @@ function notify(text, kind = 'ok') {
 }
 const busy = ref(false)
 
+async function loadEvents(selectId) {
+  events.value = await api('/events/')
+  eventId.value = selectId ?? eventId.value ?? events.value[0]?.id ?? null
+  if (!events.value.some((e) => e.id === eventId.value)) eventId.value = events.value[0]?.id ?? null
+  showEventForm.value = canManage && events.value.length === 0
+  await load()
+}
+
 async function load() {
-  const d = await api('/invitations/?q=' + encodeURIComponent(q.value))
+  if (!eventId.value) { list.value = []; stats.value = { total: 0, sent: 0, failed: 0, checked_in: 0 }; return }
+  const d = await api(`/invitations/?event=${eventId.value}&q=` + encodeURIComponent(q.value))
   list.value = d.results
   stats.value = d.stats
+}
+
+async function createEvent() {
+  eventError.value = ''; eventBusy.value = true
+  try {
+    const ev = await api('/events/', { method: 'POST', body: { ...eventForm } })
+    Object.assign(eventForm, { name: '', date: '', location: '' })
+    showEventForm.value = false
+    notify(`✓ Événement « ${ev.name} » créé`)
+    await loadEvents(ev.id)
+  } catch (e) {
+    eventError.value = e.message
+  } finally {
+    eventBusy.value = false
+  }
 }
 
 async function submit() {
   error.value = ''; busy.value = true
   try {
-    const inv = await api('/invitations/', { method: 'POST', body: { ...form } })
+    const inv = await api('/invitations/', { method: 'POST', body: { ...form, event: eventId.value } })
     Object.assign(form, empty())
     inv.email_status === 'sent'
       ? notify(`✓ Invitation envoyée à ${inv.email}`)
       : notify(`Invité créé, mais l'e-mail a échoué : utilisez « Renvoyer ».`, 'bad')
-    await load()
+    await loadEvents(eventId.value)
     firstInput.value?.focus()
   } catch (e) {
     error.value = e.message
@@ -62,10 +93,35 @@ async function remove(inv) {
 const fmt = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 const statusLabel = { sent: 'Envoyé', failed: 'Échec', pending: 'En attente' }
 
-onMounted(load)
+onMounted(() => loadEvents())
 </script>
 
 <template>
+  <section class="card event-bar">
+    <div v-if="events.length" class="event-pick">
+      <label>Événement
+        <select v-model="eventId" @change="load">
+          <option v-for="e in events" :key="e.id" :value="e.id">{{ e.name }}</option>
+        </select>
+      </label>
+      <button v-if="canManage" class="primary small" @click="showEventForm = !showEventForm">
+        {{ showEventForm ? 'Annuler' : '+ Créer un événement' }}
+      </button>
+    </div>
+    <p v-if="current()" class="event-meta">📅 {{ current().date }} · 📍 {{ current().location }}</p>
+    <p v-if="!events.length && !canManage" class="subtitle">Aucun événement pour le moment.</p>
+
+    <form v-if="showEventForm" class="event-form" @submit.prevent="createEvent">
+      <h2>Nouvel événement</h2>
+      <label>Nom<input v-model="eventForm.name" maxlength="150" required placeholder="Soirée de gala" /></label>
+      <label>Date et heure<input v-model="eventForm.date" maxlength="150" required placeholder="Samedi 20 décembre 2026, 19h00" /></label>
+      <label>Lieu<input v-model="eventForm.location" maxlength="250" required placeholder="Salle des fêtes, 1 rue Exemple" /></label>
+      <p v-if="eventError" class="error">{{ eventError }}</p>
+      <button class="primary" :disabled="eventBusy">{{ eventBusy ? 'Création…' : 'Créer l\'événement' }}</button>
+    </form>
+  </section>
+
+  <template v-if="eventId">
   <section class="stats">
     <div class="stat main"><b>{{ stats.total }}</b><span>invités</span></div>
     <div class="stat"><b>{{ stats.sent }}</b><span>e-mails envoyés</span></div>
@@ -111,5 +167,7 @@ onMounted(load)
       </table>
     </div>
   </section>
+  </template>
+
   <div v-if="toast" :class="['toast', toast.kind]" role="status">{{ toast.text }}</div>
 </template>

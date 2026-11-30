@@ -2,9 +2,24 @@ import re
 
 from rest_framework import serializers
 
-from .models import Invitation
+from .models import Event, Invitation
 
 PHONE_RE = re.compile(r"^\+?[0-9][0-9 .()-]{5,24}$")
+
+
+class EventSerializer(serializers.ModelSerializer):
+    invitation_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = Event
+        fields = ["id", "name", "date", "location", "invitation_count", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+    def validate(self, attrs):
+        for k in ("name", "date", "location"):
+            if k in attrs:
+                attrs[k] = attrs[k].strip()
+        return attrs
 
 
 class InvitationSerializer(serializers.ModelSerializer):
@@ -13,7 +28,7 @@ class InvitationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invitation
         fields = [
-            "id", "first_name", "last_name", "phone", "email", "organization",
+            "id", "event", "first_name", "last_name", "phone", "email", "organization",
             "email_status", "email_sent_at", "checked_in_at", "checked_in_by", "created_at",
         ]
         read_only_fields = ["id", "email_status", "email_sent_at", "checked_in_at", "checked_in_by", "created_at"]
@@ -23,10 +38,12 @@ class InvitationSerializer(serializers.ModelSerializer):
         return obj.checked_in_by.email if obj.checked_in_by_id else None
 
     def validate_email(self, value):
-        value = value.strip().lower()
-        if Invitation.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("Cette personne a déjà été invitée.")
-        return value
+        return value.strip().lower()
+
+    def validate(self, attrs):
+        if Invitation.objects.filter(event=attrs["event"], email__iexact=attrs["email"]).exists():
+            raise serializers.ValidationError({"email": "Cette personne a déjà été invitée à cet événement."})
+        return attrs
 
     def validate_phone(self, value):
         value = value.strip()
